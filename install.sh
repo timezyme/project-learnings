@@ -51,9 +51,29 @@ else
 fi
 
 # --- 3. Copy hook script ---
+# The hook uses CommonJS require(). In projects with `"type": "module"` in
+# package.json, Node treats `.js` as ESM and require() throws. Use `.cjs`
+# in that case so Node always loads it as CommonJS.
 mkdir -p "$PROJECT_ROOT/.claude/hooks"
-cp "$SCRIPT_DIR/hooks/read-learnings.js" "$PROJECT_ROOT/.claude/hooks/read-learnings.js"
-echo "  Installed hook to .claude/hooks/read-learnings.js"
+
+HOOK_EXT="js"
+if [ -f "$PROJECT_ROOT/package.json" ] && \
+   node -e "const p = require('$PROJECT_ROOT/package.json'); process.exit(p.type === 'module' ? 0 : 1)" 2>/dev/null; then
+  HOOK_EXT="cjs"
+fi
+HOOK_FILENAME="read-learnings.$HOOK_EXT"
+
+# Remove the opposite-extension file if a previous install left one behind.
+OTHER_EXT="cjs"
+[ "$HOOK_EXT" = "cjs" ] && OTHER_EXT="js"
+STALE_HOOK="$PROJECT_ROOT/.claude/hooks/read-learnings.$OTHER_EXT"
+if [ -f "$STALE_HOOK" ]; then
+  rm "$STALE_HOOK"
+  echo "  Removed stale .claude/hooks/read-learnings.$OTHER_EXT"
+fi
+
+cp "$SCRIPT_DIR/hooks/read-learnings.js" "$PROJECT_ROOT/.claude/hooks/$HOOK_FILENAME"
+echo "  Installed hook to .claude/hooks/$HOOK_FILENAME"
 
 # --- 4. Register hooks in .claude/settings.local.json ---
 SETTINGS="$PROJECT_ROOT/.claude/settings.local.json"
@@ -66,6 +86,7 @@ fi
 node -e "
 const fs = require('fs');
 const settingsPath = process.argv[1];
+const hookFilename = process.argv[2];
 
 let settings;
 try {
@@ -79,6 +100,7 @@ try {
 if (!settings.hooks) settings.hooks = {};
 
 const HOOK_ID = 'project-learnings:inject';
+const command = 'node \".claude/hooks/' + hookFilename + '\"';
 
 function makeHookEntry() {
   return {
@@ -86,27 +108,31 @@ function makeHookEntry() {
     matcher: '*',
     hooks: [{
       type: 'command',
-      command: 'node \".claude/hooks/read-learnings.js\"',
+      command,
       timeout: 5
     }],
     description: 'Inject project learnings into context'
   };
 }
 
-// Add to SessionStart
-if (!settings.hooks.SessionStart) settings.hooks.SessionStart = [];
-if (!settings.hooks.SessionStart.some(h => h.id === HOOK_ID)) {
-  settings.hooks.SessionStart.push(makeHookEntry());
+function upsert(eventName) {
+  if (!settings.hooks[eventName]) settings.hooks[eventName] = [];
+  const existing = settings.hooks[eventName].find(h => h.id === HOOK_ID);
+  if (existing) {
+    // Refresh command in case extension changed (e.g. project switched to ESM)
+    existing.matcher = '*';
+    existing.hooks = [{ type: 'command', command, timeout: 5 }];
+    existing.description = 'Inject project learnings into context';
+  } else {
+    settings.hooks[eventName].push(makeHookEntry());
+  }
 }
 
-// Add to UserPromptSubmit
-if (!settings.hooks.UserPromptSubmit) settings.hooks.UserPromptSubmit = [];
-if (!settings.hooks.UserPromptSubmit.some(h => h.id === HOOK_ID)) {
-  settings.hooks.UserPromptSubmit.push(makeHookEntry());
-}
+upsert('SessionStart');
+upsert('UserPromptSubmit');
 
 fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n');
-" "$SETTINGS"
+" "$SETTINGS" "$HOOK_FILENAME"
 
 echo "  Registered hooks in .claude/settings.local.json"
 
