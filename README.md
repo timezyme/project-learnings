@@ -54,17 +54,14 @@ During a session, tell Claude to record a learning or invoke the skill:
 /project-learnings
 ```
 
-Claude appends an entry to `docs/learnings.md`:
+Claude appends a one-line bullet to `docs/learnings.md` under a topic heading:
 
 ```markdown
-### Durable Object alarm() needs explicit error handling
-**Date:** 2026-04-05
-**Context:** When using DO alarms in Cloudflare Workflows
-
-The alarm() handler does not retry on uncaught exceptions. Wrap the body
-in try/catch and reschedule the alarm on failure, otherwise the DO goes
-silent permanently.
+## Cloudflare
+- **DO `alarm()` throws** → try/catch + reschedule, else DO silent forever [2026-04-05]
 ```
+
+Entries are capped at 160 chars — see `skill/SKILL.md` for the format rules.
 
 ### How learnings get applied
 

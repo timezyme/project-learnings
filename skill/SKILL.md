@@ -1,49 +1,40 @@
 ---
 name: project-learnings
-description: Append a learning to the project's docs/learnings.md file.
+description: Append a compact, one-line learning to the project's docs/learnings.md file.
 ---
 
 # Project Learnings
 
-Record a learning so it persists across sessions. Learnings are injected
-into every prompt via a hook, so Claude always sees them.
+Learnings are injected into every prompt via hook. Every character costs
+context budget. **Keep them dense.**
 
 ## When to Use
 
 - After fixing a non-obvious bug
-- After discovering a project-specific quirk or gotcha
+- After a project-specific quirk or gotcha
 - After a user correction ("no, do it this way")
-- After finding a workaround for a library or API limitation
-- When a pattern should be remembered for future sessions
-
-## How It Works
-
-1. The user describes the learning (or you extract one from the session).
-2. Append it to `docs/learnings.md` in the project root.
-3. A hook injects this file into every prompt automatically.
+- After a workaround for a library or API limitation
 
 ## Format
 
-Append each learning as a new entry at the end of `docs/learnings.md`:
+One line per learning. Append as a bullet under the matching `##` topic
+heading (create one if none fits):
 
-```markdown
-### <short title>
-**Date:** YYYY-MM-DD
-**Context:** <when this applies>
-
-<the actual learning — 1-3 sentences, specific and actionable>
+```
+- **<trigger>** → <action> — <reason if non-obvious> [YYYY-MM-DD]
 ```
 
-## Rules
+- **trigger** — the situation in ≤8 words; backticks for code/APIs
+- **action** — imperative; no "you should" / "make sure to" / "remember to"
+- **reason** — only if non-obvious; skip if the action implies it
+- **date** — `[YYYY-MM-DD]` suffix, optional but helps staleness triage
 
-- One learning per entry. Atomic, not compound.
-- Be specific. "D1 batch inserts fail silently over 1000 rows" not "be careful with D1."
-- Include the context/trigger so it's clear when the learning applies.
-- Do not duplicate an existing entry. Read the file first.
-- Do not remove or edit existing entries unless the user explicitly asks.
-- Keep entries short. If it needs more than 3 sentences, it belongs in project docs, not learnings.
+**Hard cap: 160 chars per line.** If it won't fit, split into two atomic
+learnings or move the detail to project docs and link.
 
-## Example
+## Verbose → Compact
+
+BAD — old format, 7 lines / ~340 chars:
 
 ```markdown
 ### Durable Object alarm() needs explicit error handling
@@ -54,3 +45,42 @@ The alarm() handler does not retry on uncaught exceptions. Wrap the body
 in try/catch and reschedule the alarm on failure, otherwise the DO goes
 silent permanently.
 ```
+
+GOOD — 1 line / ~105 chars (70% smaller):
+
+```markdown
+- **DO `alarm()` throws** → try/catch + reschedule, else DO silent forever [2026-04-05]
+```
+
+## Example File
+
+```markdown
+## Cloudflare
+- **DO `alarm()` throws** → try/catch + reschedule, else DO silent [2026-04-05]
+- **D1 `batch()` >1000 rows** → chunk to 500, silent drop otherwise
+- **`request.body` after await** → clone first via `request.clone()`
+
+## Build
+- **`wrangler dev` port stuck** → `lsof -ti:8787 | xargs kill -9`
+- **`pnpm install` in worker subdir** → run from root, respects workspace
+
+## Auth
+- **JWT verify in Workers** → use `jose`, not `jsonwebtoken` (needs Node crypto)
+```
+
+## Anti-Patterns
+
+Do NOT write:
+
+- Narrative: `- We discovered that when you use D1 with many rows...`
+- Indirection: `- **X** → see docs/x.md for details`
+- Filler: `- Remember to always validate input before the database`
+- Compound: `- **X and Y** → do A; also B; and C if Z`
+
+## Rules
+
+- **One learning per bullet.** Atomic, never compound.
+- **Specific, not general.** Name the API, flag, version, error.
+- **Read the file first.** No duplicates. Refine existing bullets in place.
+- **Do not remove or edit existing entries** unless the user explicitly asks.
+- **Leave old `###` heading-style entries alone** unless doing a cleanup pass.
